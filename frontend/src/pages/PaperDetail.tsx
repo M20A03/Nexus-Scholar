@@ -11,17 +11,33 @@ export default function PaperDetail() {
   const [activeTab, setActiveTab] = useState<'triples' | 'pdf' | 'graph'>('triples');
 
   useEffect(() => {
-    Promise.all([
-      fetch(`${API_BASE}/api/papers/${id}`).then(r => r.json()).catch(() => null),
-      fetch(`${API_BASE}/api/papers/${id}/graph`).then(r => r.json()).catch(() => null)
-    ]).then(([pData, gData]) => {
-      if (pData && !pData.detail) setPaper(pData);
-      if (gData && Array.isArray(gData.nodes)) setGraphData(gData);
+    const controller = new AbortController();
+    setPaper(null);
+    setGraphData({ nodes: [], links: [] });
+    setLoading(true);
+    setActiveTab('triples');
+    if (!id) {
       setLoading(false);
-    }).catch(err => {
-      console.error(err);
+      return () => controller.abort();
+    }
+    const paperId = encodeURIComponent(id);
+    const get = async (path: string) => {
+      const response = await fetch(`${API_BASE}${path}`, { signal: controller.signal });
+      if (!response.ok) return null;
+      return response.json();
+    };
+    Promise.all([
+      get(`/api/papers/${paperId}`).catch(() => null),
+      get(`/api/papers/${paperId}/graph`).catch(() => null)
+    ]).then(([pData, gData]) => {
+      if (controller.signal.aborted) return;
+      if (pData && pData.id === id && !pData.error && !pData.detail) {
+        setPaper(pData);
+        if (gData && Array.isArray(gData.nodes) && Array.isArray(gData.links)) setGraphData(gData);
+      }
       setLoading(false);
     });
+    return () => controller.abort();
   }, [id]);
 
   if (loading) {

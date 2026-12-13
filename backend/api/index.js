@@ -41,13 +41,18 @@ module.exports = async function handler(req, res) {
     // GET /stats
     if (pathname === '/stats') {
       res.statusCode = 200;
+      const authorNames = new Set(localPapers.flatMap(p => (p.authors || []).map(a =>
+        String(typeof a === 'string' ? a : (a?.name || '')).trim().toLowerCase()
+      )).filter(Boolean));
+      const statementsCount = localPapers.reduce((acc, p) => acc + (Array.isArray(p.statements) ? p.statements.length : 0), 0);
       return res.end(JSON.stringify({
         papersCount: localPapers.length,
-        authorsCount: 28,
+        authorsCount: authorNames.size,
         problemsCount: localProblems.length,
         comparisonsCount: localComparisons.length,
-        statementsCount: localPapers.reduce((acc, p) => acc + (p.statements ? p.statements.length : 0), 0),
-        entitiesCount: localPapers.length + 28 + 145,
+        statementsCount,
+        entitiesCount: localPapers.length + authorNames.size + statementsCount,
+        source: 'in-memory-catalogue',
       }));
     }
 
@@ -110,7 +115,11 @@ module.exports = async function handler(req, res) {
     const graphMatch = pathname.match(/^\/papers\/([^\/]+)\/graph$/);
     if (graphMatch) {
       const paperId = graphMatch[1];
-      const paper = localPapers.find(p => p.id === paperId) || localPapers[0];
+      const paper = localPapers.find(p => p.id === paperId);
+      if (!paper) {
+        res.statusCode = 404;
+        return res.end(JSON.stringify({ error: 'Paper not found' }));
+      }
       const nodes = [{ id: paper.id, name: paper.title, group: 'paper' }];
       const links = [];
 
